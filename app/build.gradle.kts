@@ -11,8 +11,8 @@ android {
         applicationId = "com.stevekazer.yangshiplive"
         minSdk = 21
         targetSdk = 34
-        versionCode = 38
-        versionName = "2.4.9.1-yangshipin"
+        versionCode = 39
+        versionName = "2.4.10-yangshipin"
     }
 
     signingConfigs {

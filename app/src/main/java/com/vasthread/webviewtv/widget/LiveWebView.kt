@@ -42,6 +42,9 @@ interface LiveWebView {
     /** 播放卡顿(缓冲中), 提示用户尝试更换清晰度 */
     var onPlaybackStutter: (() -> Unit)?
 
+    /** 启动恢复最终超时(JS 90s deadline 耗尽), 上层提示用户手动选台 */
+    var onRestoreFailed: (() -> Unit)?
+
     fun loadLiveUrl(url: String)
 
     /** 换台: resumeQuality=换台后跟随恢复的清晰度(页面切台会重置回蓝光) */

@@ -41,6 +41,10 @@ class MainActivity : AppCompatActivity() {
 		private const val EXIT_CONFIRM_WINDOW = 2000L
 		private const val DIGIT_INPUT_TIMEOUT = 1200L
 		private const val LONG_PRESS_OK_DELAY = 650L
+		private const val RESTORE_VERIFY_WINDOW = 90000L
+		private const val RESTORE_VERIFY_FIRST_DELAY = 10000L
+		private const val RESTORE_VERIFY_INTERVAL = 5000L
+		private const val RESTORE_SWITCH_GRACE = 12000L
 
 		private enum class UiMode { STANDARD, CHANNELS, QUALITY, SETTINGS }
 
@@ -73,6 +77,9 @@ class MainActivity : AppCompatActivity() {
 	private var hwRender = true
 	private var scriptToastShown = false
 	private var restoreStarted = false
+	private var restoreVerifyUntil = 0L
+	private var lastRestoreSwitchAt = 0L
+	private val restoreVerifyAction = Runnable { verifyRestore() }
 	private var lastBackAt = 0L
 
 	private val digitBuffer = StringBuilder()
@@ -191,6 +198,10 @@ class MainActivity : AppCompatActivity() {
 		playerView.onPlaybackStutter = {
 			toast("画面卡顿？可在清晰度里换一档试试")
 		}
+		// 恢复最终超时(JS 90s 耗尽): 失败可见, 不再静默停留默认频道
+		playerView.onRestoreFailed = {
+			toast("恢复上次频道超时（页面加载过慢），已停留默认频道，可手动选台")
+		}
 		channelSheet.callback = object : ChannelSheetView.Callback {
 			override fun onChannelSelected(name: String, tab: Int) {
 				activeTab = tab
@@ -308,7 +319,35 @@ class MainActivity : AppCompatActivity() {
 		if (lastChannel == Channels.DEFAULT_CHANNEL && lastQuality == Channels.DEFAULT_QUALITY) return
 		restoreStarted = true
 		playerView.restore(lastChannel, qualityShort(lastQuality))
+		// 原生巡检回路兜底: 点击落空/页面初始化晚到重置回默认/文档重载
+		// 都会表现为页面选中台与记忆台不符, 巡检发现后重发切换
+		lastRestoreSwitchAt = System.currentTimeMillis()
+		restoreVerifyUntil = lastRestoreSwitchAt + RESTORE_VERIFY_WINDOW
+		mainLayout.removeCallbacks(restoreVerifyAction)
+		mainLayout.postDelayed(restoreVerifyAction, RESTORE_VERIFY_FIRST_DELAY)
 	}
+
+	/** 启动恢复巡检(v2.4.10): 启动后 90s 内每 5s 读页面选中台,
+	 * 与记忆台不符且距上次重发 >12s 时重发切换(电视切台需 8~10s,
+	 * 间隔过短会打断在途加载)。用户手动换台后 lastChannel 跟随,
+	 * 巡检目标同步更新, 不会与用户操作对抗。 */
+	private fun verifyRestore() {
+		if (System.currentTimeMillis() > restoreVerifyUntil) return
+		playerView.currentChannel { name ->
+			if (System.currentTimeMillis() > restoreVerifyUntil) return@currentChannel
+			val now = System.currentTimeMillis()
+			if (!name.isNullOrBlank() && !normName(name).contains(normName(lastChannel)) &&
+				now - lastRestoreSwitchAt > RESTORE_SWITCH_GRACE) {
+				lastRestoreSwitchAt = now
+				playerView.switchChannel(lastChannel, qualityShort(lastQuality))
+			}
+			mainLayout.postDelayed(restoreVerifyAction, RESTORE_VERIFY_INTERVAL)
+		}
+	}
+
+	/** 名称归一化(与 JS/Channels 一致): 去空白/全角括号转半角/大写 */
+	private fun normName(s: String): String = s.replace(Regex("\\s+"), "")
+		.replace("（", "(").replace("）", ")").uppercase()
 
 	// ---------------- 状态持久化 ----------------
 
@@ -450,6 +489,8 @@ class MainActivity : AppCompatActivity() {
 		super.onPause()
 		uiMode = UiMode.STANDARD
 		playerView.pauseVideo()
+		mainLayout.removeCallbacks(restoreVerifyAction)
+		restoreVerifyUntil = 0L
 		saveState()
 	}
 

@@ -100,6 +100,9 @@ class WebpageAdapterWebView @JvmOverloads constructor(
     /** 播放卡顿(持续缓冲中), 提示用户尝试更换清晰度 */
     override var onPlaybackStutter: (() -> Unit)? = null
 
+    /** 启动恢复最终超时(JS 90s deadline 耗尽) */
+    override var onRestoreFailed: (() -> Unit)? = null
+
     private val client = object : WebViewClient() {
 
         override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
@@ -335,6 +338,12 @@ class WebpageAdapterWebView @JvmOverloads constructor(
     @JavascriptInterface
     fun notifyStutter() {
         post { onPlaybackStutter?.invoke() }
+    }
+
+    /** 启动恢复最终超时: 提示用户手动选台(失败可见, 不再静默停默认频道) */
+    @JavascriptInterface
+    fun notifyRestoreFailed() {
+        post { onRestoreFailed?.invoke() }
     }
 
     @JavascriptInterface

@@ -5,10 +5,11 @@ package com.vasthread.webviewtv.playlist
  * 名称必须与页面频道按钮文本一致(见 assets/yangshipin.js 的归一化匹配)。
  * 页面上的付费频道(限免/VIP)一律不收录。
  *
- * 台标: assets/logos/logo_<编号>.png, 取自央视频页面官方台标图(已逐张视觉核验)。
+ * 台标: assets/logos/logo_<编号>.png, 央视与页面已有卫视取自央视频页面官方台标图;
+ *       备用卫视台标已预置(云南取央视频官方图, 其余取官方标志合成白底图, 均逐张视觉核验)。
  * 央视: CCTV1 到 CCTV8K 截止(共 21 个, 不含 CGTN 及外语频道), 按页面顺序, 数字键 1-21。
  * 卫视: 页面已有的 24 个 + 备用 14 个(陕西/吉林/云南等, 页面暂未提供,
- *       播放列表默认隐藏; 启动后 JS 检测页面频道, 检测到则自动显示)。
+ *       播放列表默认隐藏; 启动后 JS 检测页面频道, 检测到则自动显示, 台标已预置不会退化为文字徽章)。
  *
  * 可用性: setDetected() 由注入脚本上报页面实际频道集;
  * 未上报或上报异常时, 保持默认(页面已知频道全部可见)。
@@ -90,11 +91,10 @@ object Channels {
         }
     }
 
-    /** 卫视频道(固定顺序, 编号 101-138; 含备用) */
+    /** 卫视频道(固定顺序, 编号 101-138; 含备用, 台标全部预置) */
     val WEISHI: List<Channel> by lazy {
         weishiDefs.mapIndexed { i, (name, badge) ->
-            val hasLogo = i < 24 // 备用频道无官方台标图
-            Channel(name, TAB_WEISHI, 101 + i, if (hasLogo) "logos/logo_${101 + i}.png" else "", badge)
+            Channel(name, TAB_WEISHI, 101 + i, "logos/logo_${101 + i}.png", badge)
         }
     }
 

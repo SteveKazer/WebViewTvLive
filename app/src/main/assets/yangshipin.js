@@ -183,6 +183,9 @@
 		switchChannel: function(name, resumeQuality) {
 			var pill = findPill(name);
 			if (!pill) { console.error('[WVT] channel not found: ' + name); return false; }
+			// 在途去重(v2.4.10): 同一目标 12s 内的重复点击(恢复校验/原生巡检重试)
+			// 只会打断正在进行的加载、让 tvSelect 永远来不及更新, 视为已受理
+			if (retryTarget === name && Date.now() - retryAt < 12000) { return true; }
 			var cur = q('.tvSelect');
 			if (cur && norm(cur.textContent) === norm(name)) {
 				// 已是该频道: 仅跟随清晰度(不重复点击)
@@ -256,12 +259,20 @@
 
 		// 启动恢复: 页面频道列表一旦就绪立即切换(不等默认频道起播,
 		// 省一次完整加载约 3~8 秒); 清晰度经换台跟随机制自动恢复。
-		// v2.4.9 加固(修复冷启动停留 CCTV1): 等待频道列表窗口 18s -> 60s
-		// (慢冷启动下页面数据拉取可能远超 18s); 切换后校验 .tvSelect
-		// 是否真正变成目标台, 点击落空(Vue 事件未绑定/响应慢)则重试,
-		// 最多 4 次, 避免画面停在默认频道而列表/上下台按记忆台走。
+		// v2.4.10 加固(v2.4.9.1 的 4 次重试窗口在慢电视上仍会耗尽):
+		// 改为 90 秒 deadline 内持续重试(等列表/等点击生效不再设固定次数);
+		// 配合 switchChannel 的 12s 在途去重, 重试不会打断正在进行的加载;
+		// 最终超时通知原生弹提示(失败可见, 不再静默停留默认频道)。
+		// 页面初始化晚到把频道重置回默认的情况由原生巡检回路兜底重切。
 		restore: function(channel, quality) {
-			var tries = 0, attempts = 0;
+			var deadline = Date.now() + 90000;
+			var failed = false;
+			function fail() {
+				if (failed) { return; }
+				failed = true;
+				log('restore timeout, keep default channel');
+				callNative('notifyRestoreFailed');
+			}
 			function tryRestore() {
 				var pill = channel ? findPill(channel) : null;
 				if (channel && pill) {
@@ -270,19 +281,28 @@
 					}, 300);
 					return;
 				}
-				if (++tries < 150) { setTimeout(tryRestore, 400); } // 最多等待 ~60 秒
-				else { log('restore timeout, keep default channel'); }
+				if (Date.now() < deadline) { setTimeout(tryRestore, 400); }
+				else { fail(); }
 			}
 			function switchAndVerify() {
 				window.__WVT__.switchChannel(channel, quality || '');
 				setTimeout(function() {
 					var sel = q('.tvSelect');
-					if (sel && norm(sel.textContent).indexOf(norm(channel)) >= 0) { return; } // 已生效
-					if (++attempts < 4) { switchAndVerify(); } // 点击落空, 重试(已是该频道分支使其幂等)
-					else { log('restore not effective, keep default channel'); }
-				}, 4000);
+					if (sel && norm(sel.textContent).indexOf(norm(channel)) >= 0) {
+						log('restore effective -> ' + channel);
+						return; // 已生效
+					}
+					if (Date.now() < deadline) { switchAndVerify(); } // 未生效继续重试(在途去重使其幂等)
+					else { fail(); }
+				}, 5000);
 			}
 			tryRestore();
+		},
+
+		// 原生恢复巡检: 读页面当前选中频道名(空串=页面尚未就绪)
+		currentChannel: function() {
+			var sel = q('.tvSelect');
+			return sel ? (sel.textContent || '').trim() : '';
 		},
 
 		// JS 控制播放/暂停(供 App 生命周期使用)
@@ -607,7 +627,7 @@
 		setTimeout(watchDetect, 5000);
 	}
 
-	log('injected, yangshipin immersive edition v2.4.9 (dual-kernel + hw-render)');
+	log('injected, yangshipin immersive edition v2.4.10 (restore deadline + native patrol)');
 	injectImmersiveCss();
 	watchImmersive();
 	watchVideo();

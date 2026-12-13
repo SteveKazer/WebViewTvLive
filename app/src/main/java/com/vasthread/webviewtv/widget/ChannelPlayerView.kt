@@ -90,6 +90,9 @@ class ChannelPlayerView @JvmOverloads constructor(
     /** 播放持续卡顿, 上层底部提示用户更换清晰度 */
     var onPlaybackStutter: (() -> Unit)? = null
 
+    /** 启动恢复最终超时(JS 90s deadline 耗尽), 上层提示手动选台 */
+    var onRestoreFailed: (() -> Unit)? = null
+
     private var started = false
     private var firstFrame = false
 
@@ -192,6 +195,7 @@ class ChannelPlayerView @JvmOverloads constructor(
                 this@ChannelPlayerView.onCopyrightBlocked?.invoke()
             }
             onPlaybackStutter = { this@ChannelPlayerView.onPlaybackStutter?.invoke() }
+            onRestoreFailed = { this@ChannelPlayerView.onRestoreFailed?.invoke() }
         }
     }
 
@@ -270,6 +274,17 @@ class ChannelPlayerView @JvmOverloads constructor(
     fun restore(channel: String, quality: String) {
         copyrightBlocked = false
         webView.restore(channel, quality)
+    }
+
+    /**
+     * 原生恢复巡检(v2.4.10): 读页面当前选中频道名。
+     * null = 脚本未就绪/读取失败; 空串 = 页面尚未渲染选中态。
+     * evaluateJavascript 返回 JSON 编码值, 用 JSONTokener 解出原始字符串。
+     */
+    fun currentChannel(callback: (String?) -> Unit) {
+        webView.evaluate("window.__WVT__ ? __WVT__.currentChannel() : null") { value ->
+            callback(runCatching { org.json.JSONTokener(value).nextValue() as? String }.getOrNull())
+        }
     }
 
     /** 版权受限态下清晰度切换被禁止(供上层拦截, 避免卡"正在切换中") */

@@ -84,6 +84,7 @@ class X5WebpageAdapterWebView @JvmOverloads constructor(
     override var onPlaybackResumed: (() -> Unit)? = null
     override var onCopyrightBlocked: (() -> Unit)? = null
     override var onPlaybackStutter: (() -> Unit)? = null
+    override var onRestoreFailed: (() -> Unit)? = null
 
     private val client = object : WebViewClient() {
 
@@ -315,6 +316,12 @@ class X5WebpageAdapterWebView @JvmOverloads constructor(
     @JavascriptInterface
     fun notifyStutter() {
         post { onPlaybackStutter?.invoke() }
+    }
+
+    /** 启动恢复最终超时: 提示用户手动选台(失败可见, 不再静默停默认频道) */
+    @JavascriptInterface
+    fun notifyRestoreFailed() {
+        post { onRestoreFailed?.invoke() }
     }
 
     @JavascriptInterface
